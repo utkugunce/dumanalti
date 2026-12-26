@@ -9,8 +9,8 @@
 
   // Semver: majör = büyük yeniden tasarım, minör = yeni özellik, patch = ince ayar.
   // Derleme numarası service worker önbellek sürümüyle (her dağıtımda artar) aynı.
-  var APP_VERSION = "8.3.2";
-  var APP_BUILD = 162;
+  var APP_VERSION = "8.4.0";
+  var APP_BUILD = 164;
 
   // Milat: 4 Ekim 2026 00:00:00 TSI (öncesi kayıtlar kabul edilmez ve temizlenir)
   var EPOCH_TS = 1791061200000;
@@ -219,6 +219,11 @@
     if (!info) return;
     var totalOutbox = 0;
     CAT_ORDER.forEach(function (c) { totalOutbox += catStore[c].outbox.length; });
+    var badge = el("syncBadge");
+    var state = !navigator.onLine ? "Çevrimdışı" : !sb ? "Yerel" : lastCloudError ? "Bulut hatası" :
+      totalOutbox ? "Bekliyor" : !cloudReady ? "Bağlanıyor…" : "";
+    badge.textContent = state + (totalOutbox ? " · " + totalOutbox : "");
+    badge.classList.toggle("warning", !!lastCloudError || !navigator.onLine);
     if (!navigator.onLine) {
       info.textContent = "Durum: Çevrimdışı (İnternet yok" + (totalOutbox ? " · " + totalOutbox + " işlem bekliyor" : "") + ") 📴";
       return;
@@ -334,7 +339,11 @@
     var kind = KINDS[raw.kind] ? raw.kind : "sigo";
     var row = { id: validId ? raw.id : uuid(), who: raw.who, ts: ts, kind: kind };
     if (typeof raw.tag === "string" && raw.tag.length <= 120) row.tag = raw.tag;
-    var lat = Number(raw.lat), lng = Number(raw.lng);
+    function coordinate(value) {
+      if (typeof value === "number") return value;
+      return typeof value === "string" && value.trim() ? Number(value) : NaN;
+    }
+    var lat = coordinate(raw.lat), lng = coordinate(raw.lng);
     if (isFinite(lat) && isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
       row.lat = lat;
       row.lng = lng;
@@ -1600,11 +1609,18 @@
     openHint.className = "h-open";
     openHint.textContent = "Ayrıntı";
     row.setAttribute("role", "button");
+    row.id = "history-" + e.id;
+    row.setAttribute("aria-expanded", String(editingId === e.id));
     row.setAttribute("tabindex", "0");
     row.setAttribute("aria-label", WHO[e.who].label + " kaydını düzenle");
     function toggleEdit() {
       editingId = editingId === e.id ? null : e.id;
       renderHistory();
+      var selected = /** @type {HTMLElement} */ (document.querySelector(".hist-edit .active"));
+      if (selected) {
+        selected.focus({ preventScroll: true });
+        selected.closest(".hist-edit").scrollIntoView({ block: "nearest" });
+      } else el("history-" + e.id).focus();
     }
     row.addEventListener("click", toggleEdit);
     row.addEventListener("keydown", function (ev) {
@@ -1630,11 +1646,12 @@
     whoList.forEach(function (w) {
       var b = document.createElement("button");
       b.className = "hist-chip" + (w === selectedWho ? " active" : "");
+      b.setAttribute("aria-pressed", String(w === selectedWho));
       b.appendChild(makeAvatar(w, "avatar-tiny"));
       b.appendChild(document.createTextNode(" " + WHO[w].label));
       b.addEventListener("click", function () {
         selectedWho = w;
-        chips.querySelectorAll(".hist-chip").forEach(function (c) { c.classList.toggle("active", c === b); });
+        chips.querySelectorAll(".hist-chip").forEach(function (c) { c.classList.toggle("active", c === b); c.setAttribute("aria-pressed", String(c === b)); });
       });
       chips.appendChild(b);
     });
@@ -1643,6 +1660,7 @@
     timeRow.className = "hist-edit-time";
     var input = document.createElement("input");
     input.type = "datetime-local";
+    input.setAttribute("aria-label", "Kayıt tarihi ve saati");
     input.value = toLocalInput(e.ts);
     input.max = toLocalInput(Date.now());
     timeRow.appendChild(input);
@@ -1661,7 +1679,13 @@
     var cancel = document.createElement("button");
     cancel.className = "ghost-btn small";
     cancel.textContent = "Vazgeç";
-    cancel.addEventListener("click", function () { editingId = null; renderHistory(); });
+    function cancelEdit() {
+      editingId = null;
+      renderHistory();
+      el("history-" + e.id).focus();
+    }
+    cancel.addEventListener("click", cancelEdit);
+    panel.addEventListener("keydown", function (ev) { if (ev.key === "Escape") cancelEdit(); });
     var remove = document.createElement("button");
     remove.className = "ghost-btn small danger";
     remove.textContent = "Kaydı sil";
@@ -2570,6 +2594,14 @@
   // listelerdeki butonlar bilerek click'te kalır (yanlış tetiklenmesin)
   var TAP_EVT = window.PointerEvent ? "pointerdown" : "click";
 
+  // Dokunma anında yanıt ver, klavye ve ekran okuyucunun click olayını da işle.
+  function bindPress(button, action) {
+    button.addEventListener(TAP_EVT, action);
+    if (window.PointerEvent) button.addEventListener("click", function (ev) {
+      if (ev.detail === 0) action();
+    });
+  }
+
   function renderWrapped() {
     var grid = el("wrappedGrid");
     var letter = el("wrappedLetter");
@@ -3026,7 +3058,7 @@
     entries.push(entry);
     sortEntries();
     // Optimistic UI: önce kuyruğa al, sonra anında çiz (bekliyor işareti doğru görünsün)
-    outbox.push({ type: "insert", row: entry });
+    outbox.push({ type: "insert", row: Object.assign({}, entry) });
     saveCache();
     saveOutbox();
     renderQuick();
@@ -3055,7 +3087,7 @@
     // Henüz gönderilmemiş bir ekleme ise, kuyruktan iptal et; aksi halde silme kuyruğa gir
     var pendingInsert = false;
     for (var i = 0; i < outbox.length; i++) {
-      if (outbox[i].type === "insert" && outbox[i].row && outbox[i].row.id === id) {
+      if (outbox[i].type === "insert" && !outbox[i].sent && outbox[i].row && outbox[i].row.id === id) {
         outbox.splice(i, 1);
         pendingInsert = true;
         break;
@@ -3104,7 +3136,7 @@
     delete row.deletedAt;
     catStore[cat].entries.push(row);
     catStore[cat].entries.sort(function (a, b) { return a.ts - b.ts; });
-    catStore[cat].outbox.push({ type: "insert", row: row });
+    catStore[cat].outbox.push({ type: "insert", row: Object.assign({}, row) });
     catStore[cat].outbox.push({ type: "update", id: row.id, fields: { deleted_at: null, updated_at: new Date().toISOString() }, baseUpdatedAt: row.updatedAt || null });
     saveCatCache(cat); saveCatOutbox(cat);
     if (cat === activeCat) { entries = catStore[cat].entries; outbox = catStore[cat].outbox; render(); }
@@ -3134,7 +3166,7 @@
     // Henüz gönderilmemiş bir ekleme ise satırı yerinde güncelle; değilse update kuyruğa
     var pendingInsert = false;
     for (var i = 0; i < outbox.length; i++) {
-      if (outbox[i].type === "insert" && outbox[i].row && outbox[i].row.id === id) {
+      if (outbox[i].type === "insert" && !outbox[i].sent && outbox[i].row && outbox[i].row.id === id) {
         Object.keys(fields).forEach(function (k) {
           outbox[i].row[k] = fields[k];
         });
@@ -3491,6 +3523,7 @@
       return;
     }
 
+    refreshStatus();
     var promises = CAT_ORDER.map(function(c) {
       return flushOutbox(c).then(function() { return syncFromRemote(c); }).then(function() { subscribeRealtime(c); });
     });
@@ -3543,19 +3576,43 @@
     });
   }
 
+  var flushing = {};
+  var revision = {};
+  function invalidateSnapshot(cat) {
+    revision[cat] = (revision[cat] || 0) + 1;
+  }
+
+  function operationId(op) {
+    return op.row ? op.row.id : op.id;
+  }
+
+  function hasPending(cat, id) {
+    return catStore[cat].outbox.some(function (op) { return operationId(op) === id; });
+  }
+
   function flushOutbox(cat) {
     if (!cat) cat = activeCat;
     var catOutbox = catStore[cat].outbox;
     var tableName = CATS[cat].table;
     if (!sb || !navigator.onLine || catOutbox.length === 0) return Promise.resolve();
-    var queue = catOutbox.slice();
+    if (flushing[cat]) return flushing[cat];
+    var blocked = new Set();
     var firstErr = null;
 
-    function step(i) {
-      if (i >= queue.length) return Promise.resolve();
-      var op = queue[i];
+    function step() {
+      var op = catOutbox.find(function (item) { return !blocked.has(operationId(item)); });
+      if (!op || !navigator.onLine || !sb) {
+        delete flushing[cat];
+        if (cat === activeCat) render();
+        if (firstErr) cloudError(firstErr);
+        else { lastCloudError = null; refreshStatus(); }
+        return;
+      }
       var p;
       if (op.type === "insert") {
+        // Yanıt kaybolsa bile sonraki düzenleme ayrı bir işlem olarak kalmalı.
+        op.sent = true;
+        saveCatOutbox(cat);
         var dbRow = { id: op.row.id, who: op.row.who, ts: op.row.ts, kind: op.row.kind || "sigo" };
         if (op.row.tag) dbRow.tag = op.row.tag;
         if (op.row.lat !== undefined) dbRow.lat = op.row.lat;
@@ -3569,7 +3626,11 @@
         var fields = Object.assign({}, op.fields);
         p = withSchemaFallback(
           sb.from(tableName).update(fields).eq("id", op.id),
-          function () { return sb.from(tableName).update(legacyUpdateFields(cat, fields)).eq("id", op.id); }
+          function () {
+            // Silme işaretini boş bir güncelleme ile başarılı sayma.
+            if (fields.deleted_at) throw Error("Bulut tablosu silme işaretini desteklemiyor");
+            return sb.from(tableName).update(legacyUpdateFields(cat, fields)).eq("id", op.id);
+          }
         );
       } else {
         p = sb.from(tableName).delete().eq("id", op.id);
@@ -3577,19 +3638,47 @@
       return p.then(function (res) {
         if (res && res.error) throw res.error;
         // başarılı: gerçek kuyruktan bu işlemi çıkar
+        invalidateSnapshot(cat);
         var idx = catOutbox.indexOf(op);
         if (idx !== -1) { catOutbox.splice(idx, 1); saveCatOutbox(cat); }
       }).catch(function (err) {
         // bu işlemi kuyrukta bırak ama diğerlerini engelleme
+        blocked.add(operationId(op));
         if (!firstErr) firstErr = err;
-      }).then(function () { return step(i + 1); });
+      }).then(step);
     }
 
-    return step(0).then(function () {
-      if (cat === activeCat) render(); // senkronlananların "bekliyor" işareti kalksın
-      if (firstErr) { cloudError(firstErr); }
-      else { lastCloudError = null; refreshStatus(); }
+    flushing[cat] = Promise.resolve().then(step).catch(function (err) {
+      delete flushing[cat];
+      cloudError(err);
     });
+    return flushing[cat];
+  }
+
+  function readSnapshot(tableName) {
+    var rows = [], ids = new Set(), total = null;
+    function page() {
+      return sb.from(tableName).select("*", { count: "exact" })
+        .order("ts", { ascending: true }).order("id", { ascending: true })
+        .range(rows.length, rows.length + 499).then(function (res) {
+          if (res.error) throw res.error;
+          if (total === null) total = res.count;
+          if (!Number.isSafeInteger(total) || total < 0 || res.count !== total ||
+              !Array.isArray(res.data) || rows.length + res.data.length > total ||
+              (!res.data.length && rows.length < total)) throw Error("Eksik bulut verisi");
+          res.data.forEach(function (row) {
+            if (!row || !row.id || ids.has(row.id)) throw Error("Geçersiz bulut sayfası");
+            ids.add(row.id);
+            rows.push(row);
+          });
+          return rows.length === total ? rows : page();
+        });
+    }
+    return page();
+  }
+
+  function recoveryRows(cat) {
+    return JSON.parse(localStorage.getItem(CATS[cat].cacheKey + ".recovery") || "[]");
   }
 
   function syncFromRemote(cat) {
@@ -3597,41 +3686,49 @@
     var tableName = CATS[cat].table;
     var catOutbox = catStore[cat].outbox;
     if (!sb || !navigator.onLine) return Promise.resolve();
-    return sb.from(tableName).select("*").order("ts", { ascending: true }).then(function (res) {
-      if (res.error) { cloudError(res.error); return; }
-      lastCloudError = null;
-      if (!res.data) return;
-      var map = {};
-      res.data.forEach(function (r) {
+    invalidateSnapshot(cat);
+    var token = revision[cat];
+    return readSnapshot(tableName).then(function (rows) {
+      if (revision[cat] !== token) return;
+      var map = Object.create(null), remoteIds = new Set(), deleted = new Set();
+      rows.forEach(function (r) {
+        remoteIds.add(r.id);
         var o = normalizeEntry(r, cat, false);
         if (o && !o.deletedAt) map[o.id] = o;
+        if (r.deleted_at || r.deletedAt) deleted.add(r.id);
       });
-      // Henüz gönderilmemiş yerel işlemleri uzaktaki veriye uygula
+
+      // Eksik yerel satırlar yalnızca JSON yedeğinde tutulur.
+      var recovery = new Map();
+      recoveryRows(cat).concat(catStore[cat].entries).forEach(function (row) {
+        if (!remoteIds.has(row.id) && !row.deletedAt && !hasPending(cat, row.id)) recovery.set(row.id, row);
+      });
+      localStorage.setItem(CATS[cat].cacheKey + ".recovery", JSON.stringify(Array.from(recovery.values())));
+
+      var local = new Map();
+      catStore[cat].entries.forEach(function (row) { local.set(row.id, row); });
       catOutbox.forEach(function (op) {
-        if (op.type === "insert" && op.row) map[op.row.id] = op.row;
-        else if (op.type === "delete") delete map[op.id];
-        else if (op.type === "update" && map[op.id] && op.fields) {
-          var remoteUpdated = map[op.id].updatedAt || null;
-          if (op.baseUpdatedAt && remoteUpdated && op.baseUpdatedAt !== remoteUpdated) { conflicts.push({ cat: cat, id: op.id, at: Date.now(), resolution: "local" }); saveConflicts(); }
-          Object.keys(op.fields).forEach(function (k) { map[op.id][k] = op.fields[k]; });
+        var id = operationId(op);
+        if (op.type === "delete" || (op.fields && op.fields.deleted_at)) {
+          delete map[id];
+          deleted.add(id);
+          return;
+        }
+        if (op.fields && op.fields.deleted_at === null) deleted.delete(id);
+        if (deleted.has(id)) return;
+        if (op.type === "insert") map[id] = Object.assign({}, op.row);
+        else if (op.type === "update" && op.fields) {
+          if (!map[id] && local.has(id)) map[id] = Object.assign({}, local.get(id));
+          if (!map[id]) return;
+          var remoteUpdated = map[id].updatedAt;
+          if (op.baseUpdatedAt && remoteUpdated && op.baseUpdatedAt !== remoteUpdated) {
+            conflicts.push({ cat: cat, id: id, at: Date.now(), resolution: "local" });
+            saveConflicts();
+          }
+          Object.assign(map[id], op.fields);
         }
       });
-      // Yerel kurtarma: Eğer yerelde uzakta henüz bulunmayan geçerli kayıtlar varsa (yeni veritabanına geçiş),
-      // uzaktaki veriyi ezmeyelim; yereldeki eski kayıtları outbox'a ekleyip yeni veritabanına aktaralım.
-      var hadLocalRecovery = false;
-      if (catStore[cat].entries && catStore[cat].entries.length > res.data.length) {
-        catStore[cat].entries.forEach(function (localE) {
-          if (localE && localE.id && !map[localE.id] && !localE.deletedAt && localE.ts >= EPOCH_TS) {
-            map[localE.id] = localE;
-            catOutbox.push({ type: "insert", row: localE });
-            hadLocalRecovery = true;
-          }
-        });
-        if (hadLocalRecovery) {
-          saveCatOutbox(cat);
-          flushOutbox(cat);
-        }
-      }
+      if (!catOutbox.length) lastCloudError = null;
       catStore[cat].entries = Object.keys(map).map(function (k) { return map[k]; });
       catStore[cat].entries.sort(function (a, b) { return a.ts - b.ts; });
       saveCatCache(cat);
@@ -3665,9 +3762,11 @@
     ch
       .on("postgres_changes", { event: "INSERT", schema: "public", table: tableName }, function (payload) {
         var r = payload.new;
-        if (!r || catFindIndex(r.id) !== -1) return;
+        if (!r || hasPending(cat, r.id)) return;
+        invalidateSnapshot(cat);
+        if (catFindIndex(r.id) !== -1) return;
         var o = normalizeEntry(r, cat, false);
-        if (!o) return;
+        if (!o || o.deletedAt) return;
         catStore[cat].entries.push(o);
         catStore[cat].entries.sort(function (a, b) { return a.ts - b.ts; });
         saveCatCache(cat);
@@ -3675,6 +3774,8 @@
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: tableName }, function (payload) {
         var r = payload.new;
+        if (!r || hasPending(cat, r.id)) return;
+        invalidateSnapshot(cat);
         var idx = r ? catFindIndex(r.id) : -1;
         if (idx === -1) return;
         var updated = normalizeEntry(r, cat, false);
@@ -3692,6 +3793,8 @@
       })
       .on("postgres_changes", { event: "DELETE", schema: "public", table: tableName }, function (payload) {
         var id = payload.old && payload.old.id;
+        if (hasPending(cat, id)) return;
+        invalidateSnapshot(cat);
         var idx = id ? catFindIndex(id) : -1;
         if (idx === -1) return;
         catStore[cat].entries.splice(idx, 1);
@@ -3722,11 +3825,12 @@
 
   // ---------- Data tools ----------
   function exportData() {
-    var categories = {};
+    var categories = {}, recovery = {};
     CAT_ORDER.forEach(function (cat) {
+      recovery[cat] = recoveryRows(cat);
       categories[cat] = catStore[cat].entries.slice();
     });
-    var payload = { app: "dumanalti", version: 2, exportedAt: new Date().toISOString(), categories: categories };
+    var payload = { app: "dumanalti", version: 2, exportedAt: new Date().toISOString(), categories: categories, recovery: recovery };
     var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
@@ -3762,7 +3866,7 @@
             if (!row) { invalidCount++; return; }
             if (!map[row.id]) {
               map[row.id] = row;
-              catStore[cat].outbox.push({ type: "insert", row: row });
+              catStore[cat].outbox.push({ type: "insert", row: Object.assign({}, row) });
               addedCount++;
             }
           });
@@ -3789,7 +3893,7 @@
       if (typed != null) alert("Sıfırlama iptal edildi.");
       return;
     }
-    if (sb.auth && el("authStatus")) {
+    if (sb && sb.auth && el("authStatus")) {
       sb.auth.getSession().then(function (res) {
         var user = res.data && res.data.session && res.data.session.user;
         el("authStatus").textContent = user ? "Giriş açık · kullanıcı kimliği: " + user.id : "Bulut hesabında giriş açık değil.";
@@ -3797,19 +3901,24 @@
     }
     var deleteCount = 0;
     CAT_ORDER.forEach(function (c) {
-      var pendingInsertIds = {};
-      catStore[c].outbox.forEach(function (op) {
-        if (op.type === "insert" && op.row) pendingInsertIds[op.row.id] = true;
+      invalidateSnapshot(c);
+      var queue = catStore[c].outbox;
+      var ids = new Set();
+      var unsent = new Set();
+      queue.forEach(function (op) {
+        if (op.type === "insert" && !op.sent) unsent.add(op.row.id);
+        else ids.add(operationId(op));
       });
-      var deleteOps = [];
       catStore[c].entries.forEach(function (entry) {
-        if (!pendingInsertIds[entry.id]) {
-          deleteOps.push({ type: "delete", id: entry.id });
-          deleteCount++;
-        }
+        if (!unsent.has(entry.id)) ids.add(entry.id);
+      });
+      queue.length = 0;
+      ids.forEach(function (id) {
+        queue.push({ type: "delete", id: id });
+        deleteCount++;
       });
       catStore[c].entries = [];
-      catStore[c].outbox = deleteOps;
+      localStorage.removeItem(CATS[c].cacheKey + ".recovery");
       saveCatCache(c);
       saveCatOutbox(c);
     });
@@ -3966,6 +4075,9 @@
     var scrim = null;
     function open() {
       dial.classList.add("open");
+      fab.setAttribute("aria-expanded", "true");
+      fab.setAttribute("aria-label", "Menüyü kapat");
+      el("addOptions").removeAttribute("inert");
       fab.classList.remove("morph-pop");
       void fab.offsetWidth;
       fab.classList.add("morph-pop");
@@ -3979,7 +4091,11 @@
       }
     }
     function close() {
+      if (el("addOptions").contains(document.activeElement)) fab.focus({ preventScroll: true });
       dial.classList.remove("open");
+      fab.setAttribute("aria-expanded", "false");
+      fab.setAttribute("aria-label", "Kayıt ekle");
+      el("addOptions").setAttribute("inert", "");
       fab.classList.remove("morph-pop");
       if (scrim) { var s = scrim; scrim = null; s.classList.remove("show"); setTimeout(function () { s.remove(); }, 200); }
     }
@@ -3989,10 +4105,22 @@
     function clearLp() {
       if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; }
     }
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && dial.classList.contains("open")) { clearLp(); close(); fab.focus(); }
+    });
+    fab.addEventListener("click", function (ev) {
+      if (!window.PointerEvent || ev.detail !== 0) return;
+      if (dial.classList.contains("open")) close();
+      else {
+        open();
+        /** @type {HTMLElement} */ (dial.querySelector(".add-opt")).focus();
+      }
+    });
     fab.addEventListener(TAP_EVT, function (ev) {
       ev.stopPropagation();
       dial.classList.contains("open") ? close() : open();
       clearLp();
+      if (!window.PointerEvent || !dial.classList.contains("open")) return;
       lpTimer = setTimeout(function () {
         lpTimer = null;
         var quickWho = (settings && (settings.owner === "utku" || settings.owner === "gozde")) ? settings.owner : "both";
@@ -4012,7 +4140,7 @@
 
     dial.querySelectorAll(".add-opt").forEach(function (bEl) {
       var b = /** @type {HTMLElement} */ (bEl);
-      b.addEventListener(TAP_EVT, function () {
+      b.addEventListener("click", function () {
         if (b.dataset.lock === "1") return;
         var who = b.getAttribute("data-who");
         if (!who) return;
@@ -4128,7 +4256,7 @@
     }
     if (el("historyFrom")) el("historyFrom").addEventListener("change", applyHistoryDates);
     if (el("historyTo")) el("historyTo").addEventListener("change", applyHistoryDates);
-    if (el("historyDateToggle")) el("historyDateToggle").addEventListener("click", function () { var df = el("historyDateFilter"); if (df) { df.classList.toggle("hidden"); el("historyDateToggle").classList.toggle("active", !df.classList.contains("hidden")); } });
+    if (el("historyDateToggle")) el("historyDateToggle").addEventListener("click", function () { var df = el("historyDateFilter"); if (df) { df.classList.toggle("hidden"); el("historyDateToggle").classList.toggle("active", !df.classList.contains("hidden")); el("historyDateToggle").setAttribute("aria-expanded", String(!df.classList.contains("hidden"))); } });
     if (el("historyDateClear")) el("historyDateClear").addEventListener("click", function () { /** @type {HTMLInputElement} */ (el("historyFrom")).value = ""; /** @type {HTMLInputElement} */ (el("historyTo")).value = ""; applyHistoryDates(); });
     if (el("trashToggleBtn")) el("trashToggleBtn").addEventListener("click", function () { el("trashList").classList.toggle("hidden"); renderTrash(); });
     if (el("syncCenterBtn")) el("syncCenterBtn").addEventListener("click", function () { el("syncCenter").classList.toggle("hidden"); renderSyncCenter(); });
@@ -4174,13 +4302,22 @@
   }
 
   function bind() {
+    var limit = /** @type {HTMLInputElement} */ (el("dailyLimit"));
+    limit.value = settings.dailyLimit ? String(settings.dailyLimit) : "";
+    limit.addEventListener("change", function () {
+      if (!limit.reportValidity()) { limit.value = settings.dailyLimit ? String(settings.dailyLimit) : ""; return; }
+      settings.dailyLimit = Number(limit.value);
+      if (!settings.dailyLimit) limit.value = "";
+      saveSettings();
+      renderLimit();
+    });
     arrangeSettingsDom();
     bindFeaturePack();
     // Sigo ekleme artık her sayfadaki genişleyen '+' butonundan (bindAddDial)
 
     // Geri al dokunma anında tepki versin (click parmak kalkınca ateşlenir)
-    el("undoBtn").addEventListener(TAP_EVT, undoLast);
-    el("themeToggle").addEventListener(TAP_EVT, toggleTheme);
+    bindPress(el("undoBtn"), undoLast);
+    el("themeToggle").addEventListener("click", toggleTheme);
     el("exportBtn").addEventListener("click", exportData);
     el("importBtn").addEventListener("click", function () { el("importFile").click(); });
     el("importFile").addEventListener("change", function (e) {
@@ -4192,9 +4329,18 @@
 
     // Sekmeler: sabit çubukta kaydırma riski yok, dokunma anında geçiş yap
     document.querySelectorAll(".tab").forEach(function (btn) {
-      btn.addEventListener(TAP_EVT, function () {
+      btn.addEventListener("click", function () {
         showTab(btn.getAttribute("data-tab"));
       });
+    });
+    document.querySelector(".tabbar").addEventListener("keydown", function (event) {
+      var key = /** @type {KeyboardEvent} */ (event).key;
+      if (key !== "ArrowLeft" && key !== "ArrowRight") return;
+      event.preventDefault();
+      var tabs = Array.from(document.querySelectorAll(".tab"));
+      var next = /** @type {HTMLElement} */ (tabs[(tabs.indexOf(document.activeElement) + (key === "ArrowLeft" ? -1 : 1) + tabs.length) % tabs.length]);
+      next.click();
+      next.focus();
     });
     showTab(localStorage.getItem(TAB_KEY) || "home");
 
@@ -4222,10 +4368,11 @@
 
     // Geçmiş kişi filtreleri
     document.querySelectorAll("#histFilters .hist-chip").forEach(function (chip) {
+      chip.setAttribute("aria-pressed", String(chip.classList.contains("active")));
       chip.addEventListener("click", function () {
         historyFilter = chip.getAttribute("data-f");
         historyVisible = 30;
-        document.querySelectorAll("#histFilters .hist-chip").forEach(function (c) { c.classList.toggle("active", c === chip); });
+        document.querySelectorAll("#histFilters .hist-chip").forEach(function (c) { c.classList.toggle("active", c === chip); c.setAttribute("aria-pressed", String(c === chip)); });
         renderHistory();
       });
     });
@@ -4255,7 +4402,7 @@
     });
 
     document.querySelectorAll(".analysis-switch").forEach(function (button) {
-      button.addEventListener(TAP_EVT, function () {
+      bindPress(button, function () {
         var section = button.getAttribute("data-analysis") || "summary";
         document.querySelectorAll(".analysis-switch").forEach(function (b) {
           var selected = b === button;
@@ -4275,7 +4422,7 @@
       if (!seg) return;
       seg.querySelectorAll(".seg-btn").forEach(function (b) {
         b.classList.toggle("active", b.getAttribute(attr) === current);
-        b.addEventListener(TAP_EVT, function () {
+        bindPress(b, function () {
           var v = b.getAttribute(attr);
           seg.querySelectorAll(".seg-btn").forEach(function (x) { x.classList.toggle("active", x === b); });
           onPick(v);
@@ -4307,7 +4454,7 @@
 
 
 
-    if (el("syncNowBtn")) el("syncNowBtn").addEventListener(TAP_EVT, syncNow);
+    if (el("syncNowBtn")) el("syncNowBtn").addEventListener("click", syncNow);
     if (el("exportCsvBtn")) el("exportCsvBtn").addEventListener("click", exportCsv);
 
 
@@ -4339,7 +4486,7 @@
       var open = localStorage.getItem("dumanalti.insightsOpen") !== "0";
       insCard.classList.toggle("collapsed", !open);
       insHead.setAttribute("aria-expanded", open ? "true" : "false");
-      insHead.addEventListener(TAP_EVT, function () {
+      bindPress(insHead, function () {
         var nowOpen = insCard.classList.contains("collapsed");
         insCard.classList.toggle("collapsed", !nowOpen);
         insHead.setAttribute("aria-expanded", nowOpen ? "true" : "false");
@@ -4349,6 +4496,7 @@
 
     // Scroll-hide: aşağı kaydırınca FAB'lar gizlensin, yukarı kaydırınca geri gelsin
     (function () {
+      if (window.matchMedia("(max-width: 560px)").matches) return;
       var lastY = window.pageYOffset || 0;
       var hidden = false;
       var dial = el("addDial");

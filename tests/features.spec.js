@@ -9,7 +9,7 @@ async function installSupabaseMock(page) {
   await page.addInitScript(() => {
     let mockDb = [];
     const table = {
-      select: () => ({ order: () => Promise.resolve({ data: [...mockDb], error: null }) }),
+      select: () => ({ order() { return this; }, range: (start, end) => Promise.resolve({ data: mockDb.slice(start, end + 1), count: mockDb.length, error: null }) }),
       upsert: (row) => {
         const i = mockDb.findIndex(r => r.id === row.id);
         if (i !== -1) mockDb[i] = row; else mockDb.push(row);

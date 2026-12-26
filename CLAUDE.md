@@ -15,7 +15,7 @@ Kullanıcıya görünen her değişiklikte, commit'ten önce ÜÇ yeri birden g�
 
 Sürüm Ayarlar > Hakkında kartında "vX.Y.Z · derleme NN" olarak görünür.
 
-Güncel sürüm sayacı: **v8.3.2 · derleme 162 · SW cache `dumanalti-v162`** — buradan devam et.
+Güncel sürüm sayacı: **v8.4.0 · derleme 164 · SW cache `dumanalti-v164`** — buradan devam et.
 
 Tamamlanan ve doğrulanan her uygulama değişikliğini ayrıca kullanıcı onayı beklemeden commit et ve doğrudan `origin/main` dalına pushla.
 

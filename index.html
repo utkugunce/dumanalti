@@ -22,6 +22,7 @@
         <img class="brand-logo" src="icons/icon.svg" alt="Dumanaltı" />
         <h1>Dumanaltı</h1>
       </div>
+      <span id="syncBadge" role="status" aria-atomic="true"></span>
       <div id="presenceStatus" class="presence-status hidden" title="Ortak online durumu">
         <span class="presence-dot"></span>
         <span id="presenceText" class="presence-text"></span>
@@ -43,8 +44,6 @@
     </main>
 
     <main id="view-home" class="view hidden">
-    <section id="backupReminder" class="backup-reminder hidden"><span>Haftalık yedeğin hazır.</span><button id="backupReminderBtn" type="button">Yedekle</button><button id="backupDismissBtn" type="button" aria-label="Bu hafta kapat">×</button></section>
-    <section id="weeklySummary" class="card weekly-summary"></section>
     <!-- Today summary -->
     <section class="card today-card">
       <div class="card-head">
@@ -128,6 +127,8 @@
         </div>
       </div>
     </section>
+    <section id="backupReminder" class="backup-reminder hidden"><span>Haftalık yedeğin hazır.</span><button id="backupReminderBtn" type="button">Yedekle</button><button id="backupDismissBtn" type="button" aria-label="Bu hafta kapat">×</button></section>
+    <section id="weeklySummary" class="card weekly-summary"></section>
 
     <!-- Insights (açılır-kapanır) -->
     <section class="card insights" id="insights">
@@ -387,9 +388,9 @@
       <div class="history-search-row">
         <label class="history-search">
           <span class="sr-only">Geçmişte ara</span>
-          <input id="historySearch" type="search" placeholder="Kişi, tür veya tarihte ara..." autocomplete="off" />
+          <input id="historySearch" aria-label="Geçmişte ara" enterkeyhint="search" type="search" placeholder="Kişi, tür veya tarihte ara..." autocomplete="off" />
         </label>
-        <button id="historyDateToggle" class="ghost-btn small hist-date-btn" type="button" title="Tarih aralığı filtrele">📅 Tarih</button>
+        <button id="historyDateToggle" aria-controls="historyDateFilter" aria-expanded="false" class="ghost-btn small hist-date-btn" type="button" title="Tarih aralığı filtrele">📅 Tarih</button>
       </div>
       <div id="historyDateFilter" class="history-date-filter hidden"><input id="historyFrom" type="date" aria-label="Geçmiş başlangıç tarihi" /><input id="historyTo" type="date" aria-label="Geçmiş bitiş tarihi" /><button id="historyDateClear" class="ghost-btn small" type="button">Temizle</button></div>
       <div class="hist-filters" id="histFilters">
@@ -451,9 +452,13 @@
         <div class="seg" id="ownerSeg">
           <button class="seg-btn" data-owner="utku">🧔 Utku</button>
           <button class="seg-btn" data-owner="gozde">👩 Gözde</button>
-          <button class="seg-btn" data-owner="">—</button>
+          <button class="seg-btn" data-owner="" aria-label="Seçimi kaldır">—</button>
         </div>
       </div>
+      <label class="set-row" for="dailyLimit">
+        <span>Günlük limit</span>
+        <input class="set-input" id="dailyLimit" type="number" min="0" step="1" inputmode="numeric" placeholder="Kapalı" />
+      </label>
       <label class="set-row"><span>Yeni kayıtlara konum ekle</span><input id="locationSetting" type="checkbox" /></label>
 
     </section>
@@ -464,7 +469,7 @@
         <label>Bulut</label>
         <button id="syncNowBtn" class="ghost-btn small">🔄 Şimdi senkronla</button>
       </div>
-      <p class="set-note" id="syncInfo">Durum: —</p>
+      <p class="set-note" id="syncInfo" role="status">Durum: —</p>
       <button id="syncCenterBtn" class="ghost-btn" type="button">Senkronizasyon merkezini aç</button><div id="syncCenter" class="sync-center hidden"></div>
     </section>
 
@@ -472,7 +477,7 @@
     <section class="card settings-card settings-security"><div class="set-row"><label>Uygulama kilidi</label><button id="pinSetupBtn" class="ghost-btn small" type="button">PIN oluştur</button></div><div class="set-row"><label>Biyometrik kilit</label><button id="biometricSetupBtn" class="ghost-btn small" type="button">Etkinleştir</button></div><div class="set-row set-row-stack"><label for="authEmailInput">Bulut hesabı</label><input id="authEmailInput" type="email" autocomplete="email" class="set-input wide" placeholder="E-posta adresi" /><button id="authEmailBtn" class="ghost-btn" type="button">Giriş bağlantısı gönder</button></div></section>
 
     <h3 class="group-title settings-fun-title">🏅 Özel rozet</h3>
-    <section class="card settings-card settings-fun"><div class="set-row set-row-stack"><label for="customBadgeName">Rozet adı</label><input id="customBadgeName" class="set-input wide" maxlength="30" placeholder="Örn. Balkon ustası" /></div><div class="set-row"><label for="customBadgeTarget">Kayıt hedefi</label><input id="customBadgeTarget" class="set-input" type="number" min="1" max="10000" value="50" /></div><button id="customBadgeAddBtn" class="ghost-btn" type="button">Özel rozeti ekle</button><div id="customBadgeList" class="custom-badge-list"></div></section>
+    <section class="card settings-card settings-fun"><div class="set-row set-row-stack"><label for="customBadgeName">Rozet adı</label><input id="customBadgeName" class="set-input wide" maxlength="30" placeholder="Örn. Balkon ustası" /></div><div class="set-row"><label for="customBadgeTarget">Kayıt hedefi</label><input id="customBadgeTarget" inputmode="numeric" class="set-input" type="number" min="1" max="10000" value="50" /></div><button id="customBadgeAddBtn" class="ghost-btn" type="button">Özel rozeti ekle</button><div id="customBadgeList" class="custom-badge-list"></div></section>
 
     <h3 class="group-title settings-data-title">💾 Veri</h3>
     <section class="card data-tools settings-data">
@@ -492,20 +497,20 @@
 
   <!-- Global sigo ekleme: her sayfada açılan hızlı buton -->
   <div id="addDial" class="add-dial">
-    <div id="addOptions" class="add-options">
+    <div id="addOptions" inert role="group" aria-label="Kimin için?" class="add-options">
 
-      <button class="add-opt" data-who="hepberaber" aria-label="Hep beraber ekle"><img class="avatar" src="icons/avatar-hepberaber.svg" alt="Hep beraber" /><span>Hep beraber</span></button>
-      <button class="add-opt" data-who="both" aria-label="Ortak ekle"><img class="avatar" src="icons/avatar-both.png" alt="Ortak" /><span>Ortak</span></button>
-      <button class="add-opt" data-who="gozde" aria-label="Gözde ekle"><img class="avatar" src="icons/avatar-gozde.png" alt="Gözde" /><span>Gözde</span></button>
       <button class="add-opt" data-who="utku" aria-label="Utku ekle"><img class="avatar" src="icons/avatar-utku.png" alt="Utku" /><span>Utku</span></button>
+      <button class="add-opt" data-who="gozde" aria-label="Gözde ekle"><img class="avatar" src="icons/avatar-gozde.png" alt="Gözde" /><span>Gözde</span></button>
+      <button class="add-opt" data-who="both" aria-label="Ortak ekle"><img class="avatar" src="icons/avatar-both.png" alt="Ortak" /><span>Ortak</span></button>
+      <button class="add-opt" data-who="hepberaber" aria-label="Hep beraber ekle"><img class="avatar" src="icons/avatar-hepberaber.svg" alt="Hep beraber" /><span>Hep beraber</span></button>
     </div>
-    <button id="addFab" class="add-fab" title="Kayıt ekle" aria-label="Kayıt ekle">＋</button>
+    <button id="addFab" aria-controls="addOptions" aria-expanded="false" class="add-fab" title="Kayıt ekle" aria-label="Kayıt ekle">＋</button>
   </div>
 
   <!-- Global geri-al + etiket toast'ı (tüm sayfalarda) -->
   <div id="undoBar" class="undo-bar hidden">
     <div class="undo-top">
-      <span id="undoText">Eklendi</span>
+      <span id="undoText" role="status">Eklendi</span>
       <button id="undoBtn" class="undo-btn">Geri al</button>
     </div>
     <div id="quickEditBar" class="quick-edit-bar hidden"><button id="quickEditWhoBtn" type="button">Kişiyi değiştir</button></div>

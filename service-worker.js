@@ -1,4 +1,4 @@
-var CACHE = "dumanalti-v162";
+var CACHE = "dumanalti-v164";
 var ASSETS = [
   "./",
   "./index.html",

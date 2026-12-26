@@ -23,6 +23,7 @@ interface Entry {
 
 /** Offline outbox işlemi: gönderilemeyen ekleme/güncelleme/silme. */
 interface OutboxOp {
+  sent?: boolean;
   type: "insert" | "update" | "delete";
   id?: string;
   row?: Entry;

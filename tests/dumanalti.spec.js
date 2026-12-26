@@ -14,15 +14,14 @@ test.describe('Dumanaltı App Tests', () => {
       };
 
       // Stateful in-memory mock database array to persist inserted records across async sync cycles
-      let mockDb = [];
-      window.__getMockDb = () => mockDb.map(row => ({ ...row }));
+      let mockDb = JSON.parse(sessionStorage.getItem('mockDb') || '[]');
 
       const mockSupabase = {
         createClient: () => {
           const tableInstance = {
             select: () => {
               return {
-                order: () => Promise.resolve({ data: [...mockDb], error: null })
+                order() { return this; }, range: (start, end) => Promise.resolve({ data: mockDb.slice(start, end + 1), count: mockDb.length, error: null })
               };
             },
             upsert: (row) => {
@@ -322,9 +321,7 @@ test.describe('Dumanaltı App Tests', () => {
           { id: 'u2', who: 'utku', ts: base + 90 * 60000, kind: 'sigo' },
           { id: 'g2', who: 'gozde', ts: base + 135 * 60000, kind: 'sigo' }
         ];
-        const db = window.__getMockDb();
-        db.length = 0;
-        entries.forEach(e => db.push(e));
+        sessionStorage.setItem('mockDb', JSON.stringify(entries));
         localStorage.setItem('dumanalti.entries.v1', JSON.stringify(entries));
       });
 
