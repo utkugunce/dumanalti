@@ -2686,3 +2686,46 @@ body[data-active-tab="stats"] .add-dial {
   .scope-bar .scope-chip { min-width: 44px; padding-inline: 4px; }
   .modal-card { max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; }
 }
+
+/* Bugün: sayaç, karşılaştırma ve son kayda erişim */
+#view-home .today-hero { justify-content: center; gap: 8px; }
+#view-home .today-hero-num-row { margin-top: 0; }
+#view-home #todayCompareText { font-size: 13px; white-space: normal; }
+.daily-change { display: block; font-weight: 700; }
+#view-home .duo-row.zero { opacity: 1; }
+#view-home .last-row {
+  width: 100%; gap: 8px; padding: 6px 10px;
+  font: inherit; font-size: 13px; color: var(--text);
+}
+#view-home .last-row strong {
+  display: block; white-space: normal; overflow-wrap: anywhere;
+  flex: 1; text-align: right; font-variant-numeric: tabular-nums;
+}
+#view-home .last-row-tag { font-size: 13px; }
+#todayRecent { min-height: 44px; cursor: pointer; }
+#todayRecent > span:last-child { font-size: 20px; color: var(--text); }
+#todayEmpty { text-align: center; margin: 10px 0 0; font-size: 14px; }
+#view-home .since-card .card-head { flex-wrap: wrap; gap: 5px; }
+#view-home .pace-head-chip { flex-wrap: wrap; font-size: 12px; }
+#view-home .pace-chip { font-size: 12px; }
+#view-home .since-row { gap: 8px; flex-wrap: wrap; }
+#view-home .since-rec { font-size: 12px; opacity: 1; }
+#view-home .since-time { letter-spacing: normal; }
+#view-home .duo-who, #view-home .since-who { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+#view-home .today-duo { min-width: 0; }
+#view-home .duo-row { height: auto; flex-basis: auto; }
+#view-home .since-row::before { display: none; }
+[data-theme="light"] #view-home .pace-chip { color: var(--text); }
+#view-home .since-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#view-home .since-row { flex-direction: column; align-items: flex-start; gap: 3px; padding: 7px 10px; }
+#view-home .since-vals { align-items: flex-start; }
+#view-home .since-who { max-width: 100%; font-size: 13px; }
+#view-home .since-time { font-size: 17px; }
+#view-home .since-rec:empty { display: none; }
+#view-home .pace-head-chip .pace-chip { white-space: normal; overflow-wrap: anywhere; }
+@media (max-height: 700px) {
+  #view-home { gap: 6px; }
+  #view-home .today-card { padding-block: 7px; }
+  #view-home .duo-row { min-height: 24px; }
+  #view-home .since-row { padding-block: 4px; }
+}

@@ -52,15 +52,11 @@
       </div>
       <div class="today-top">
         <div class="today-hero">
-          <div class="today-hero-header">
-            <span class="trend-chip" id="todayTrend">＝</span>
-          </div>
           <div class="today-hero-num-row">
-            <span class="today-num" id="todayTotal">0</span>
+            <span class="today-num" id="todayTotal" aria-live="polite">0</span>
             <span class="today-unit">sigo</span>
           </div>
           <div class="today-compare-row" id="todayCompareRow">
-            <span class="comp-icon">⏱️</span>
             <span class="comp-text" id="todayCompareText">Dün bu saatte 0</span>
           </div>
         </div>
@@ -87,15 +83,16 @@
         <div class="flow-track" id="todayFlow"></div>
         <div class="flow-labels"><span>04</span><span>10</span><span>16</span><span>22</span><span>04</span></div>
       </div>
-      <div class="last-row">
-        <span id="firstRowLabel" class="last-row-tag">🌅 İlk sigo:</span>
-        <strong id="firstSmoke">—</strong>
-        <span id="firstSmokeDelta" class="first-delta-badge hidden"></span>
+      <div class="last-row" id="todayFirst">
+        <span class="last-row-tag">İlk kayıt</span>
+        <strong id="firstSmoke"></strong>
       </div>
-      <div class="last-row">
-        <span id="lastRowLabel" class="last-row-tag">⏱️ Son sigo:</span>
-        <strong id="lastSmoke">—</strong>
-      </div>
+      <button id="todayRecent" class="last-row" type="button">
+        <span class="last-row-tag">Son kayıt</span>
+        <strong id="lastSmoke"></strong>
+        <span aria-hidden="true">›</span>
+      </button>
+      <p id="todayEmpty" class="hidden" role="status"></p>
     </section>
 
     <!-- Daily limit progress ring -->
@@ -113,16 +110,16 @@
       </div>
     </section>
 
-    <!-- Live since-last timers & Pacing Coach (v8.0) -->
+    <!-- Son kayıttan beri geçen süre -->
     <section class="card since-card">
       <div class="card-head"><h2 id="sinceCardHead">Son sigodan beri</h2><span class="pace-head-chip" id="paceHeadChip"></span></div>
       <div class="since-list">
         <div class="since-row">
-          <span class="since-who"><span class="pace-ring-wrap"><svg class="pace-ring" viewBox="0 0 36 36" aria-hidden="true"><circle class="pace-ring-bg" cx="18" cy="18" r="15"></circle><circle class="pace-ring-fg" id="paceRingUtku" cx="18" cy="18" r="15"></circle></svg><img class="avatar avatar-sm" src="icons/avatar-utku.png" alt="" /></span><span class="since-who-meta"><span>Utku</span><span class="pace-badge" id="paceBadgeUtku"></span></span></span>
+          <span class="since-who"><img class="avatar avatar-sm" src="icons/avatar-utku.png" alt="" /><span class="since-who-meta"><span>Utku</span></span></span>
           <div class="since-vals"><span class="since-time" id="sinceUtku">—</span><span class="since-rec" id="recUtku"></span></div>
         </div>
         <div class="since-row">
-          <span class="since-who"><span class="pace-ring-wrap"><svg class="pace-ring" viewBox="0 0 36 36" aria-hidden="true"><circle class="pace-ring-bg" cx="18" cy="18" r="15"></circle><circle class="pace-ring-fg" id="paceRingGozde" cx="18" cy="18" r="15"></circle></svg><img class="avatar avatar-sm" src="icons/avatar-gozde.png" alt="" /></span><span class="since-who-meta"><span>Gözde</span><span class="pace-badge" id="paceBadgeGozde"></span></span></span>
+          <span class="since-who"><img class="avatar avatar-sm" src="icons/avatar-gozde.png" alt="" /><span class="since-who-meta"><span>Gözde</span></span></span>
           <div class="since-vals"><span class="since-time" id="sinceGozde">—</span><span class="since-rec" id="recGozde"></span></div>
         </div>
       </div>

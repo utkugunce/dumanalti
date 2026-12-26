@@ -9,8 +9,8 @@
 
   // Semver: majör = büyük yeniden tasarım, minör = yeni özellik, patch = ince ayar.
   // Derleme numarası service worker önbellek sürümüyle (her dağıtımda artar) aynı.
-  var APP_VERSION = "8.4.0";
-  var APP_BUILD = 164;
+  var APP_VERSION = "8.4.1";
+  var APP_BUILD = 165;
 
   // Milat: 4 Ekim 2026 00:00:00 TSI (öncesi kayıtlar kabul edilmez ve temizlenir)
   var EPOCH_TS = 1791061200000;
@@ -215,6 +215,7 @@
   }
 
   function refreshStatus() {
+    refreshTodayState();
     var info = el("syncInfo");
     if (!info) return;
     var totalOutbox = 0;
@@ -802,103 +803,36 @@
         (now.getHours() < DAY_START_HOUR ? " 🌙" : "");
     }
 
-    // Dün bu saate kadar içilenle kıyasla: azsa yeşil, fazlaysa kırmızı rozet
-    var yStart = startOfDay(now).getTime() - 86400000;
-    var yCut = now.getTime() - 86400000;
-    var ySame = entries.filter(function (e) { return e.ts >= yStart && e.ts <= yCut; }).length;
-    var trend = el("todayTrend");
-    if (trend) {
-      var diff = t.total - ySame;
-      trend.classList.remove("up", "down");
-      if (diff > 0) { trend.classList.add("up"); trend.textContent = "▲ " + diff; }
-      else if (diff < 0) { trend.classList.add("down"); trend.textContent = "▼ " + (-diff); }
-      else { trend.textContent = "＝"; }
-    }
-    var elComp = el("todayCompareText");
-    if (elComp) {
-      var tGaps = calcIntraDayGaps(tEnts);
-      var bestTodayGap = tGaps.length ? Math.max.apply(null, tGaps) : 0;
-      elComp.textContent = "Dün bu saatte " + ySame + (bestTodayGap > 0 ? (" · 🧘 " + (fmtGap(bestTodayGap) || "")) : "");
-    }
-
-    var catInfo = CATS.sigo;
-    var oldHeroSub = el("todayHeroSub");
-    if (oldHeroSub) {
-      oldHeroSub.textContent = "toplam " + catInfo.unit + " · dün bu saatte " + ySame;
-    }
-
+    var yesterday = new Date(now);
+    yesterday.setDate(yesterday.getDate() - 1);
+    var start = startOfDay(yesterday).getTime();
+    var previous = entries.filter(function (e) { return e.ts >= start && e.ts <= yesterday.getTime(); }).length;
+    var difference = t.total - previous;
+    var comparison = el("todayCompareText");
+    comparison.textContent = "Dün bu saatte " + previous;
+    var change = document.createElement("span");
+    change.className = "daily-change";
+    change.textContent = difference === 0 ? "Dünle aynı" : Math.abs(difference) + (difference > 0 ? " fazla" : " az");
+    if (previous) comparison.appendChild(change);
+    else comparison.textContent = "Dün bu saate kadar kayıt yok";
     renderTodayFlow();
 
-    var isWkDay = isWeekday(Date.now());
-    var firstLbl = el("firstRowLabel");
-    if (firstLbl) firstLbl.textContent = isWkDay ? ("🌅 İlk " + catInfo.unit + " (H.içi):") : ("🌅 İlk " + catInfo.unit + ":");
-    var firstSmokeEl = el("firstSmoke");
-    var firstDeltaEl = el("firstSmokeDelta");
-    if (firstSmokeEl) {
-      firstSmokeEl.innerHTML = "";
-      var fsHome = avgFirstSmokeOffset(entries, true);
-      if (fsHome.todayFirst) {
-        var fe = fsHome.todayFirst.entry;
-        firstSmokeEl.appendChild(makeAvatar(fe.who, "avatar-sm"));
-        firstSmokeEl.appendChild(document.createTextNode(" " + WHO[fe.who].label + " 🚬 · " + formatTime(fe.ts)));
-        if (firstDeltaEl) {
-          firstDeltaEl.classList.remove("hidden");
-          if (!isWkDay) {
-            firstDeltaEl.className = "first-delta-badge weekend";
-            firstDeltaEl.textContent = "🏖️ Hafta sonu";
-          } else if (fsHome.avgOffsetMs !== null) {
-            var fDiff = fsHome.todayFirst.offsetMs - fsHome.avgOffsetMs;
-            if (fDiff >= 5 * 60000) {
-              firstDeltaEl.className = "first-delta-badge bonus";
-              firstDeltaEl.textContent = "✨ +" + (fmtGap(fDiff) || "5 dk") + " geç";
-            } else if (fDiff <= -5 * 60000) {
-              firstDeltaEl.className = "first-delta-badge charging";
-              firstDeltaEl.textContent = "⚡ " + (fmtGap(-fDiff) || "5 dk") + " erken";
-            } else {
-              firstDeltaEl.className = "first-delta-badge calm";
-              firstDeltaEl.textContent = "🎯 Ort: " + fmtOffsetClock(fsHome.avgOffsetMs);
-            }
-          } else {
-            firstDeltaEl.classList.add("hidden");
-          }
-        }
-      } else {
-        firstSmokeEl.textContent = "Henüz içilmedi 🌿";
-        if (firstDeltaEl) {
-          firstDeltaEl.classList.remove("hidden");
-          if (!isWkDay) {
-            firstDeltaEl.className = "first-delta-badge weekend";
-            firstDeltaEl.textContent = "🏖️ Hafta sonu serbest";
-          } else if (fsHome.avgOffsetMs !== null) {
-            var nowOffMs = Date.now() - startOfDay(Date.now()).getTime();
-            if (nowOffMs >= fsHome.avgOffsetMs) {
-              firstDeltaEl.className = "first-delta-badge bonus";
-              firstDeltaEl.textContent = "✨ +" + (fmtGap(nowOffMs - fsHome.avgOffsetMs) || "1 dk") + " gecikti";
-            } else {
-              firstDeltaEl.className = "first-delta-badge calm";
-              firstDeltaEl.textContent = "🎯 H.içi: " + fmtOffsetClock(fsHome.avgOffsetMs);
-            }
-          } else {
-            firstDeltaEl.classList.add("hidden");
-          }
-        }
-      }
-    }
+    var first = tEnts[0], last = tEnts[tEnts.length - 1];
+    el("todayFirst").classList.toggle("hidden", tEnts.length < 2);
+    el("firstSmoke").textContent = first ? WHO[first.who].label + " · " + formatTime(first.ts) : "";
+    el("todayRecent").classList.toggle("hidden", !last);
+    el("lastSmoke").textContent = last ? WHO[last.who].label + " · " + formatTime(last.ts) + " · " + relativeTime(last.ts) : "";
+    el("todayEmpty").classList.toggle("hidden", !!last);
+    document.querySelector(".today-flow").classList.toggle("hidden", !last);
+    refreshTodayState();
+  }
 
-    var lastLbl = el("lastRowLabel");
-    if (lastLbl) lastLbl.textContent = "⏱️ Son " + catInfo.unit + ":";
-
-    var lastSmoke = el("lastSmoke");
-    if (lastSmoke) {
-      lastSmoke.innerHTML = "";
-      if (entries.length) {
-        var last = entries[entries.length - 1];
-        lastSmoke.appendChild(makeAvatar(last.who, "avatar-sm"));
-        lastSmoke.appendChild(document.createTextNode(" " + WHO[last.who].label + " 🚬 · " + formatTime(last.ts) + " · " + relativeTime(last.ts)));
-      } else {
-        lastSmoke.textContent = "Henüz kayıt yok";
-      }
-    }
+  function refreshTodayState() {
+    var pending = !!sb && navigator.onLine && !cloudReady && !lastCloudError;
+    var card = el("todayEmpty");
+    if (!card || card.classList.contains("hidden")) return;
+    card.textContent = pending ? "Kayıtlar yükleniyor…" :
+      (lastCloudError || !navigator.onLine || !sb) ? "Bu cihazda bugün için kayıt yok." : "Bugün henüz kayıt yok.";
   }
 
   function renderPortalSummaries() {
@@ -1840,91 +1774,28 @@
     if (recentGaps.length < 2) recentGaps = calcIntraDayGaps(sub);
     var avgGap = recentGaps.length
       ? (recentGaps.reduce(function (a, b) { return a + b; }, 0) / recentGaps.length)
-      : 90 * 60000;
-    var smokedToday = dayKey(lastTs) === dayKey(Date.now());
-    var fsWho = avgFirstSmokeOffset(sub, true);
-    return {
-      since: since,
-      record: Math.max(maxGap, since),
-      avgGap: avgGap,
-      smokedToday: smokedToday,
-      avgFirstOffset: fsWho.avgOffsetMs,
-      isTodayWeekday: fsWho.isTodayWeekday
-    };
+      : null;
+    return { since: since, record: maxGap, avgGap: avgGap };
   }
 
   function renderSince() {
-    if (!el("sinceUtku")) return;
-    var head = el("sinceCardHead");
-    if (head) {
-      var catUnit = (CATS[activeCat] || CATS.sigo).unit;
-      head.textContent = "Son " + catUnit + "dan beri";
-    }
-    var headChip = el("paceHeadChip");
-    if (headChip) {
-      var dU = sinceData("utku");
-      var dG = sinceData("gozde");
-      var uGapStr = (dU && dU.avgGap) ? (fmtGap(dU.avgGap) || "—") : "—";
-      var gGapStr = (dG && dG.avgGap) ? (fmtGap(dG.avgGap) || "—") : "—";
-      headChip.innerHTML = '<span class="pace-chip utku">🧔 ' + uGapStr + '</span>' +
-                           '<span class="pace-chip gozde">👩 ' + gGapStr + '</span>';
-    }
-    var circ = 94.25;
-    var ids = { utku: "Utku", gozde: "Gozde" };
-    Object.keys(ids).forEach(function (who) {
-      var sfx = ids[who];
-      var t = el("since" + sfx);
-      var r = el("rec" + sfx);
-      var ring = el("paceRing" + sfx);
-      var badge = el("paceBadge" + sfx);
-      var d = sinceData(who);
-      if (!d) {
-        if (t) t.textContent = "—";
-        if (r) r.textContent = "";
-        if (badge) badge.textContent = "";
-        return;
-      }
-      if (t) t.textContent = fmtDuration(d.since);
-      if (r) {
-        var avgStr = fmtGap(d.avgGap) || "—";
-        r.innerHTML = '<span class="since-rec-avg">🎯 Ort: ' + avgStr + '</span> <span class="since-rec-dot">·</span> <span>🏆 ' + fmtDuration(d.record) + '</span>';
-      }
-      var rowEl = /** @type {HTMLElement | null} */ (t ? t.closest(".since-row") : null);
-      if (ring && badge) {
-        ring.style.strokeDasharray = String(circ);
-        if (!d.smokedToday) {
-          ring.style.strokeDashoffset = "0";
-          ring.setAttribute("class", "pace-ring-fg calm");
-          badge.className = "pace-badge calm";
-          var nowOffWho = Date.now() - startOfDay(Date.now()).getTime();
-          if (d.isTodayWeekday && d.avgFirstOffset !== null && nowOffWho >= d.avgFirstOffset) {
-            ring.setAttribute("class", "pace-ring-fg bonus");
-            badge.className = "pace-badge bonus";
-            badge.textContent = "🌅 İlk +" + (fmtGap(nowOffWho - d.avgFirstOffset) || "1 dk") + " geç";
-          } else if (d.isTodayWeekday && d.avgFirstOffset !== null) {
-            badge.textContent = "🌅 H.içi ort: " + fmtOffsetClock(d.avgFirstOffset);
-          } else {
-            badge.textContent = !d.isTodayWeekday ? "🏖️ Hafta sonu" : "🌅 Yeni gün";
-          }
-          if (rowEl) { rowEl.style.setProperty("--pace-pct", "100%"); rowEl.setAttribute("data-pace-tone", "calm"); }
-        } else {
-          var ratio = Math.min(1, Math.max(0.05, d.since / d.avgGap));
-          ring.style.strokeDashoffset = String(Math.round((1 - ratio) * circ * 10) / 10);
-          var pctStr = Math.round(ratio * 100) + "%";
-          if (d.since >= d.avgGap) {
-            ring.setAttribute("class", "pace-ring-fg bonus");
-            badge.className = "pace-badge bonus";
-            badge.textContent = "✨ +" + (fmtGap(d.since - d.avgGap) || "1 dk");
-            if (rowEl) { rowEl.style.setProperty("--pace-pct", "100%"); rowEl.setAttribute("data-pace-tone", "bonus"); }
-          } else {
-            ring.setAttribute("class", "pace-ring-fg charging");
-            badge.className = "pace-badge charging";
-            badge.textContent = "🎯 " + (fmtGap(d.avgGap - d.since) || "1 dk") + " kaldı";
-            if (rowEl) { rowEl.style.setProperty("--pace-pct", pctStr); rowEl.setAttribute("data-pace-tone", "charging"); }
-          }
-        }
-      }
+    var head = el("paceHeadChip");
+    if (!head) return;
+    head.textContent = "";
+    head.closest(".since-card").classList.toggle("hidden", !entries.length);
+    ["utku", "gozde"].forEach(function (who) {
+      var suffix = who === "utku" ? "Utku" : "Gozde";
+      var data = sinceData(who);
+      var timer = el("since" + suffix);
+      timer.textContent = data ? (fmtGap(data.since) || "Az önce") : "—";
+      el("rec" + suffix).textContent = data && data.record > 0 ? "En uzun " + fmtGap(data.record) : "";
+      if (!data || !data.avgGap) return;
+      var chip = document.createElement("span");
+      chip.className = "pace-chip " + who;
+      chip.textContent = WHO[who].label + " " + fmtGap(data.avgGap);
+      head.appendChild(chip);
     });
+    if (head.childElementCount) head.prepend("Ort. ara ");
   }
 
   function renderWeeklyComparison() {
@@ -2581,7 +2452,7 @@
     ring.style.stroke = color;
 
     el("limitText").textContent = today + " / " + lim;
-    el("limitSub").textContent = today > lim ? "limit aşıldı!" : (lim - today) + " kaldı";
+    el("limitSub").textContent = today > lim ? (today - lim) + " sigo fazla" : today === lim ? "Limitte" : "Limit altında";
     el("limitSub").style.color = today > lim ? "var(--danger)" : "var(--muted)";
   }
 
@@ -4073,6 +3944,7 @@
     var dial = el("addDial"), fab = el("addFab");
     if (!dial || !fab) return;
     var scrim = null;
+    var choosing = false;
     function open() {
       dial.classList.add("open");
       fab.setAttribute("aria-expanded", "true");
@@ -4141,13 +4013,15 @@
     dial.querySelectorAll(".add-opt").forEach(function (bEl) {
       var b = /** @type {HTMLElement} */ (bEl);
       b.addEventListener("click", function () {
-        if (b.dataset.lock === "1") return;
+        if (choosing || b.dataset.lock === "1") return;
         var who = b.getAttribute("data-who");
         if (!who) return;
         b.dataset.lock = "1"; setTimeout(function () { b.dataset.lock = "0"; }, 350);
+        choosing = true;
         b.classList.add("morph-tap");
         var r = b.getBoundingClientRect();
         setTimeout(function () {
+          choosing = false;
           b.classList.remove("morph-tap");
           close();
           addEntry(who, r.left + r.width / 2, r.top + r.height / 2, selectedAddKind);
@@ -4302,6 +4176,11 @@
   }
 
   function bind() {
+    el("todayRecent").addEventListener("click", function () {
+      showTab("history");
+      var tab = /** @type {HTMLElement} */ (document.querySelector('[data-tab="history"]'));
+      tab.focus({ preventScroll: true });
+    });
     var limit = /** @type {HTMLInputElement} */ (el("dailyLimit"));
     limit.value = settings.dailyLimit ? String(settings.dailyLimit) : "";
     limit.addEventListener("change", function () {
@@ -4517,8 +4396,7 @@
       }, { passive: true });
     })();
 
-    setInterval(function () { renderToday(); }, 60000);
-    setInterval(function () { renderSince(); }, 1000);
+    setInterval(function () { renderToday(); renderLimit(); renderSince(); }, 60000);
   }
 
   // Hızlı ekleme bağlantısını panoya kopyala (iOS Kısayollar / yer imi için)
