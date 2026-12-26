@@ -9,8 +9,8 @@
 
   // Semver: majör = büyük yeniden tasarım, minör = yeni özellik, patch = ince ayar.
   // Derleme numarası service worker önbellek sürümüyle (her dağıtımda artar) aynı.
-  var APP_VERSION = "8.4.1";
-  var APP_BUILD = 165;
+  var APP_VERSION = "8.4.2";
+  var APP_BUILD = 166;
 
   // Milat: 4 Ekim 2026 00:00:00 TSI (öncesi kayıtlar kabul edilmez ve temizlenir)
   var EPOCH_TS = 1791061200000;
@@ -216,6 +216,7 @@
 
   function refreshStatus() {
     refreshTodayState();
+    refreshEmptyViews();
     var info = el("syncInfo");
     if (!info) return;
     var totalOutbox = 0;
@@ -644,9 +645,31 @@
     return { start: start, end: end, span: Math.max(86400000, end - start), days: days };
   }
 
+  function validateRange(prefix, invalid) {
+    var end = el(prefix + "To"), error = el(prefix + "Error");
+    error.classList.toggle("hidden", !invalid);
+    end.setAttribute("aria-invalid", String(invalid));
+    if (invalid) end.setAttribute("aria-describedby", error.id);
+    else end.removeAttribute("aria-describedby");
+    return !invalid;
+  }
+
+  function refreshEmptyViews() {
+    if (entries.length) return;
+    var message = !navigator.onLine || !sb ? "Bu cihazda kayıt yok." :
+      lastCloudError ? "Kayıtlar alınamadı. Ayarlar’dan yeniden eşitleyebilirsin." :
+      !cloudReady ? "Kayıtlar yükleniyor…" : "Henüz kayıt yok.";
+    el("historyEmpty").textContent = message;
+    el("periodCompareCard").textContent = message;
+  }
+
   function renderPeriodComparison() {
     var card = el("periodCompareCard"); if (!card) return;
     var r = periodRange();
+    var valid = validateRange("period", comparisonPeriod === "custom" && r.start > r.end);
+    card.classList.toggle("hidden", !valid);
+    if (!valid) return;
+    if (!entries.length) { refreshEmptyViews(); return; }
     var current = entries.filter(function (e) { return e.ts >= r.start && e.ts <= r.end; });
     var previous = entries.filter(function (e) { return e.ts >= r.start - r.span && e.ts < r.start; });
     var c = countWho(current), diff = current.length - previous.length;
@@ -1541,9 +1564,11 @@
 
     var openHint = document.createElement("span");
     openHint.className = "h-open";
-    openHint.textContent = "Ayrıntı";
+    openHint.textContent = editingId === e.id ? "Kapat" : "Düzenle";
     row.setAttribute("role", "button");
     row.id = "history-" + e.id;
+    main.id = "historyInfo-" + e.id;
+    row.setAttribute("aria-describedby", main.id);
     row.setAttribute("aria-expanded", String(editingId === e.id));
     row.setAttribute("tabindex", "0");
     row.setAttribute("aria-label", WHO[e.who].label + " kaydını düzenle");
@@ -1572,7 +1597,7 @@
     var panel = document.createElement("div");
     panel.className = "hist-edit";
     var selectedWho = e.who;
-    var selectedKind = "sigo";
+    var selectedKind = entryKind(e);
 
     var chips = document.createElement("div");
     chips.className = "hist-edit-who";
@@ -1595,7 +1620,8 @@
     var input = document.createElement("input");
     input.type = "datetime-local";
     input.setAttribute("aria-label", "Kayıt tarihi ve saati");
-    input.value = toLocalInput(e.ts);
+    var originalTime = toLocalInput(e.ts);
+    input.value = originalTime;
     input.max = toLocalInput(Date.now());
     timeRow.appendChild(input);
 
@@ -1605,10 +1631,11 @@
     save.className = "ghost-btn small";
     save.textContent = "💾 Kaydet";
     save.addEventListener("click", function () {
-      var ts = new Date(input.value).getTime();
+      var ts = input.value === originalTime ? e.ts : new Date(input.value).getTime();
       if (!input.value || isNaN(ts)) { alert("Geçerli bir tarih/saat seç."); return; }
       if (ts > Date.now()) { alert("Gelecekteki bir saat seçilemez."); return; }
       updateEntry(e.id, selectedWho, ts, selectedKind, e.tag);
+      (el("history-" + e.id) || el("historySearch")).focus();
     });
     var cancel = document.createElement("button");
     cancel.className = "ghost-btn small";
@@ -1638,6 +1665,9 @@
   function renderHistory() {
     var list = el("historyList");
     var empty = el("historyEmpty");
+    // Eşitleme sonrası liste yeniden çizildiğinde odak aynı kayıtta kalsın.
+    var active = document.activeElement;
+    var focusedId = active && list.contains(active) && active.classList.contains("history-item") ? active.id : null;
     list.innerHTML = "";
     el("historyCount").textContent = entries.length ? entries.length + " kayıt" : "";
 
@@ -1669,11 +1699,13 @@
       var dateMatch = e.ts >= historyFromTs && e.ts <= historyToTs;
       return whoMatch && searchMatch && dateMatch;
     });
-    el("historyCount").textContent = filtered.length ? filtered.length + " kayıt" : "";
+    var invalid = historyFromTs > historyToTs;
+    el("historyCount").textContent = invalid ? "" : filtered.length + " kayıt";
     var moreBtn = el("historyMoreBtn");
     if (filtered.length === 0) {
-      empty.classList.remove("hidden");
-      empty.textContent = entries.length ? "Bu filtrede kayıt yok." : "Henüz kayıt yok.";
+      empty.classList.toggle("hidden", invalid);
+      if (entries.length) empty.textContent = "Bu filtrede kayıt yok.";
+      else refreshEmptyViews();
       if (moreBtn) moreBtn.classList.add("hidden");
       return;
     }
@@ -1739,6 +1771,7 @@
         }
       });
     });
+    if (focusedId && el(focusedId)) el(focusedId).focus({ preventScroll: true });
   }
 
   // ---------- Extra analytics ----------
@@ -2230,9 +2263,10 @@
     function selectDay(dayNum) {
       grid.querySelectorAll(".cal-cell").forEach(function (c) {
         c.classList.remove("selected");
+        if (c.hasAttribute("data-day")) c.setAttribute("aria-pressed", "false");
       });
       var cellEl = grid.querySelector('.cal-cell[data-day="' + dayNum + '"]');
-      if (cellEl) cellEl.classList.add("selected");
+      if (cellEl) { cellEl.classList.add("selected"); cellEl.setAttribute("aria-pressed", "true"); }
       if (!detail) return;
       var c = perDay[dayNum] || 0;
       if (c === 0) {
@@ -2254,12 +2288,14 @@
       (function (dNum) {
         var c = perDay[dNum] || 0;
         var lvl = c === 0 ? 0 : c <= 2 ? 1 : c <= 4 ? 2 : c <= 6 ? 3 : 4;
-        var cell = document.createElement("span");
+        var cell = document.createElement("button");
+        cell.type = "button";
         cell.className = "cal-cell l" + lvl + (dNum === now.getDate() ? " today" : "");
         cell.setAttribute("data-day", String(dNum));
         cell.title = dNum + " " + MONTHS[month] + " · " + c + " sigo";
         cell.textContent = String(dNum);
-        cell.addEventListener(TAP_EVT, function () { selectDay(dNum); });
+        cell.setAttribute("aria-label", cell.title);
+        cell.addEventListener("click", function () { selectDay(dNum); });
         grid.appendChild(cell);
       })(day);
     }
@@ -3836,6 +3872,11 @@
   function syncNow() {
     if (!sb) { alert("Bulut bağlı değil — yerel moddasın."); return; }
     if (!navigator.onLine) { alert("Çevrimdışısın. İnternet gelince otomatik senkronlanır."); return; }
+    var button = /** @type {HTMLButtonElement} */ (el("syncNowBtn"));
+    if (button.disabled) return;
+    var label = button.textContent;
+    button.disabled = true;
+    button.textContent = "Eşitleniyor…";
     lastCloudError = null;
     refreshStatus();
     Promise.all(CAT_ORDER.map(function (cat) {
@@ -3852,6 +3893,10 @@
       .catch(function (err) {
         cloudError(err);
         alert("Bulut hatası: " + ((err && err.message) || String(err)));
+      }).then(function () {
+        button.disabled = false;
+        button.textContent = label;
+        renderSyncCenter();
       });
   }
   // Başlıktaki 🌙/☀️ düğmesi koyu ↔ açık arasında geçer (auto'yu kırar)
@@ -4115,9 +4160,10 @@
     });
 
     document.querySelectorAll("#periodSwitcher .period-chip").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.classList.contains("active")));
       b.addEventListener("click", function () {
         comparisonPeriod = b.getAttribute("data-period") || "7";
-        document.querySelectorAll("#periodSwitcher .period-chip").forEach(function (x) { x.classList.toggle("active", x === b); });
+        document.querySelectorAll("#periodSwitcher .period-chip").forEach(function (x) { x.classList.toggle("active", x === b); x.setAttribute("aria-pressed", String(x === b)); });
         el("periodCustom").classList.toggle("hidden", comparisonPeriod !== "custom"); renderPeriodComparison();
       });
     });
@@ -4126,14 +4172,26 @@
       var from = /** @type {HTMLInputElement} */ (el("historyFrom")), to = /** @type {HTMLInputElement} */ (el("historyTo"));
       historyFromTs = from.value ? new Date(from.value + "T04:00:00").getTime() : 0;
       historyToTs = to.value ? new Date(to.value + "T04:00:00").getTime() + 86400000 - 1 : Infinity;
+      validateRange("history", historyFromTs > historyToTs);
+      el("historyDateToggle").textContent = from.value || to.value ? "Tarih •" : "Tarih";
       historyVisible = 30; renderHistory();
     }
     if (el("historyFrom")) el("historyFrom").addEventListener("change", applyHistoryDates);
     if (el("historyTo")) el("historyTo").addEventListener("change", applyHistoryDates);
-    if (el("historyDateToggle")) el("historyDateToggle").addEventListener("click", function () { var df = el("historyDateFilter"); if (df) { df.classList.toggle("hidden"); el("historyDateToggle").classList.toggle("active", !df.classList.contains("hidden")); el("historyDateToggle").setAttribute("aria-expanded", String(!df.classList.contains("hidden"))); } });
+    el("historyDateToggle").addEventListener("click", function () {
+      if (historyFromTs > historyToTs) { el("historyTo").focus(); return; }
+      var closed = el("historyDateFilter").classList.toggle("hidden");
+      this.classList.toggle("active", !closed || !!historyFromTs || isFinite(historyToTs));
+      this.setAttribute("aria-expanded", String(!closed));
+    });
     if (el("historyDateClear")) el("historyDateClear").addEventListener("click", function () { /** @type {HTMLInputElement} */ (el("historyFrom")).value = ""; /** @type {HTMLInputElement} */ (el("historyTo")).value = ""; applyHistoryDates(); });
-    if (el("trashToggleBtn")) el("trashToggleBtn").addEventListener("click", function () { el("trashList").classList.toggle("hidden"); renderTrash(); });
-    if (el("syncCenterBtn")) el("syncCenterBtn").addEventListener("click", function () { el("syncCenter").classList.toggle("hidden"); renderSyncCenter(); });
+    if (el("trashToggleBtn")) el("trashToggleBtn").addEventListener("click", function () { var closed = el("trashList").classList.toggle("hidden"); el("trashToggleBtn").setAttribute("aria-expanded", String(!closed)); renderTrash(); });
+    el("syncCenterBtn").addEventListener("click", function () {
+      var closed = el("syncCenter").classList.toggle("hidden");
+      this.setAttribute("aria-expanded", String(!closed));
+      this.textContent = closed ? "Senkronizasyon merkezini aç" : "Senkronizasyon merkezini kapat";
+      renderSyncCenter();
+    });
     if (el("shareWrappedBtn")) el("shareWrappedBtn").addEventListener("click", shareWrappedImage);
     if (el("backupReminderBtn")) el("backupReminderBtn").addEventListener("click", exportData);
     if (el("backupDismissBtn")) el("backupDismissBtn").addEventListener("click", function () { localStorage.setItem(BACKUP_KEY, String(Date.now())); renderBackupReminder(); });
@@ -4260,9 +4318,10 @@
 
     // İstatistik kişi filtreleri
     document.querySelectorAll(".scope-chip").forEach(function (chip) {
+      chip.setAttribute("aria-pressed", String(chip.classList.contains("active")));
       chip.addEventListener("click", function () {
         statsScope = chip.getAttribute("data-scope");
-        document.querySelectorAll(".scope-chip").forEach(function (c) { c.classList.toggle("active", c === chip); });
+        document.querySelectorAll(".scope-chip").forEach(function (c) { c.classList.toggle("active", c === chip); c.setAttribute("aria-pressed", String(c === chip)); });
         var toggle = el("scopeToggle");
         if (toggle) toggle.classList.toggle("hidden", statsScope !== "gozde" && statsScope !== "utku");
         renderStats(); // tüm uygulamayı değil, sadece görünen istatistikleri çiz
@@ -4280,17 +4339,30 @@
       });
     });
 
-    document.querySelectorAll(".analysis-switch").forEach(function (button) {
+    var analysisTabs = Array.from(document.querySelectorAll(".analysis-switch"));
+    analysisTabs.forEach(function (button, index) {
+      button.setAttribute("aria-controls", "analysis-" + button.getAttribute("data-analysis"));
+      button.setAttribute("tabindex", button.classList.contains("active") ? "0" : "-1");
+      button.addEventListener("keydown", function (event) {
+        var key = /** @type {KeyboardEvent} */ (event).key;
+        if (key !== "ArrowRight" && key !== "ArrowLeft") return;
+        event.preventDefault();
+        var next = /** @type {HTMLElement} */ (analysisTabs[(index + (key === "ArrowLeft" ? -1 : 1) + analysisTabs.length) % analysisTabs.length]);
+        next.click();
+        next.focus({ preventScroll: true });
+      });
       bindPress(button, function () {
         var section = button.getAttribute("data-analysis") || "summary";
         document.querySelectorAll(".analysis-switch").forEach(function (b) {
           var selected = b === button;
           b.classList.toggle("active", selected);
           b.setAttribute("aria-selected", selected ? "true" : "false");
+          b.setAttribute("tabindex", selected ? "0" : "-1");
         });
         document.querySelectorAll(".analysis-section").forEach(function (panel) {
           panel.classList.toggle("hidden", panel.id !== "analysis-" + section);
         });
+        if (window.scrollY > 60) window.scrollTo(0, 0);
         if (section === "fun") setTimeout(renderMap, 50);
       });
     });

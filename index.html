@@ -143,8 +143,13 @@
       <button class="analysis-switch" data-analysis="fun" role="tab" aria-selected="false">Eğlence</button>
     </div>
     <div class="period-switcher" id="periodSwitcher" aria-label="Karşılaştırma dönemi"><button class="period-chip" data-period="today">Bugün</button><button class="period-chip active" data-period="7">7 gün</button><button class="period-chip" data-period="30">30 gün</button><button class="period-chip" data-period="custom">Özel</button></div>
-    <div id="periodCustom" class="period-custom hidden"><input id="periodFrom" type="date" aria-label="Karşılaştırma başlangıcı" /><input id="periodTo" type="date" aria-label="Karşılaştırma bitişi" /><button id="periodApplyBtn" class="ghost-btn small" type="button">Uygula</button></div>
-    <section id="periodCompareCard" class="card period-compare"></section>
+    <div id="periodCustom" class="period-custom hidden">
+        <label>Başlangıç<input id="periodFrom" type="date" aria-label="Karşılaştırma başlangıcı" /></label>
+        <label>Bitiş<input id="periodTo" type="date" aria-label="Karşılaştırma bitişi" /></label>
+        <span id="periodError" class="range-error hidden" role="alert">Bitiş tarihi başlangıçtan önce olamaz.</span>
+        <button id="periodApplyBtn" class="ghost-btn small" type="button">Uygula</button>
+      </div>
+    <section id="periodCompareCard" aria-live="polite" class="card period-compare"></section>
     <!-- Kişi seçici -->
     <div class="scope-bar" id="scopeBar">
       <button class="scope-chip active" data-scope="all">Tümü</button>
@@ -347,7 +352,7 @@
       </div>
       <div class="cal-weekdays"><span>Pt</span><span>Sa</span><span>Ça</span><span>Pe</span><span>Cu</span><span>Ct</span><span>Pz</span></div>
       <div class="cal-grid" id="calGrid"></div>
-      <div class="chart-detail" id="calDetail"></div>
+      <div class="chart-detail" id="calDetail" role="status"></div>
     </section>
 
     </div>
@@ -379,7 +384,7 @@
     <section class="card">
       <div class="card-head">
         <h2>Geçmiş</h2>
-        <span class="muted" id="historyCount"></span>
+        <span class="muted" id="historyCount" aria-live="polite"></span>
       </div>
       <div class="hist-summary" id="histSummary"></div>
       <div class="history-search-row">
@@ -389,7 +394,12 @@
         </label>
         <button id="historyDateToggle" aria-controls="historyDateFilter" aria-expanded="false" class="ghost-btn small hist-date-btn" type="button" title="Tarih aralığı filtrele">📅 Tarih</button>
       </div>
-      <div id="historyDateFilter" class="history-date-filter hidden"><input id="historyFrom" type="date" aria-label="Geçmiş başlangıç tarihi" /><input id="historyTo" type="date" aria-label="Geçmiş bitiş tarihi" /><button id="historyDateClear" class="ghost-btn small" type="button">Temizle</button></div>
+      <div id="historyDateFilter" class="history-date-filter hidden">
+        <label>Başlangıç<input id="historyFrom" type="date" aria-label="Geçmiş başlangıç tarihi" /></label>
+        <label>Bitiş<input id="historyTo" type="date" aria-label="Geçmiş bitiş tarihi" /></label>
+        <span id="historyError" class="range-error hidden" role="alert">Bitiş tarihi başlangıçtan önce olamaz.</span>
+        <button id="historyDateClear" class="ghost-btn small" type="button">Temizle</button>
+      </div>
       <div class="hist-filters" id="histFilters">
         <button class="hist-chip active" data-f="all">Tümü</button>
         <button class="hist-chip" data-f="utku"><img class="avatar avatar-tiny" src="icons/avatar-utku.png" alt="" /> Utku</button>
@@ -397,11 +407,11 @@
         <button class="hist-chip" data-f="both"><img class="avatar avatar-tiny" src="icons/avatar-both.png" alt="" /> Ortak</button>
         <button class="hist-chip" data-f="hepberaber"><img class="avatar avatar-tiny" src="icons/avatar-hepberaber.svg" alt="" /> Hep beraber</button>
       </div>
+      <p id="historyEmpty" class="empty hidden" role="status"></p>
       <div id="historyList" class="history-list"></div>
       <button id="historyMoreBtn" class="ghost-btn history-more hidden" type="button">Daha fazla göster</button>
-      <button id="trashToggleBtn" class="ghost-btn history-more" type="button">🗑️ Çöp kutusu <span id="trashCount">0</span></button>
+      <button id="trashToggleBtn" aria-controls="trashList" aria-expanded="false" class="ghost-btn history-more" type="button">🗑️ Çöp kutusu <span id="trashCount">0</span></button>
       <div id="trashList" class="trash-list hidden"></div>
-      <p id="historyEmpty" class="empty">Henüz kayıt yok.</p>
     </section>
     </main>
 
@@ -467,7 +477,7 @@
         <button id="syncNowBtn" class="ghost-btn small">🔄 Şimdi senkronla</button>
       </div>
       <p class="set-note" id="syncInfo" role="status">Durum: —</p>
-      <button id="syncCenterBtn" class="ghost-btn" type="button">Senkronizasyon merkezini aç</button><div id="syncCenter" class="sync-center hidden"></div>
+      <button id="syncCenterBtn" aria-controls="syncCenter" aria-expanded="false" class="ghost-btn" type="button">Senkronizasyon merkezini aç</button><div id="syncCenter" class="sync-center hidden"></div>
     </section>
 
     <h3 class="group-title settings-security-title">🔒 Gizlilik</h3>
